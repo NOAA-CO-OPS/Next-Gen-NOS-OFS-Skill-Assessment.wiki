@@ -32,13 +32,9 @@ _No/Yes + tag Atieh if yes_
 _No/Yes + info_
 
 - [ ] Developer's name is removed throughout the code?
-
 - [ ] Did you add relevant labels to the PR?
-
 - [ ] Have you run pylint and is the code at an acceptable pylint score (>8)?
-
 - [ ] Jobs contain the appropriate file checking and handle errors for any missing data?
-
 - [ ] Is log free of critical ERRORs or WARNINGs? For errors that are not critical and can remain in code, is there sufficient handling and logging?
 
 ### Testing Instructions
