@@ -1,5 +1,3 @@
-# Harmonic Analysis
-
 ## Overview
 
 The harmonic analysis (HA) module performs tidal harmonic analysis on model and observation time series, compares model-derived harmonic constants against reference values, and optionally generates tidal predictions and non-tidal residuals. It is a complete Python replacement for the legacy Fortran programs used in the NOS OFS skill assessment pipeline.
