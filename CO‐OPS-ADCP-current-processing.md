@@ -232,7 +232,7 @@ other — **last one wins**.
 
 ### Example
 
-`conf/currents_bins_example.csv` in this repo:
+`conf/currents+bins.csv.example` in this repo:
 
 ```csv
 station_id,bin,depth,orientation,name
@@ -254,13 +254,13 @@ cb1301,10,,,near-bottom
 python bin/obs_retrieval/get_station_observations_cli.py \
     -o cbofs -p ./ -s '2026-03-27T00:00:00Z' -e '2026-03-28T00:00:00Z' \
     -d MLLW -so co-ops -vs currents \
-    -cb conf/currents_bins_example.csv
+    -cb conf/currents+bins.csv.example
 
 # ...and the full 1D pipeline:
 python bin/visualization/create_1dplot.py \
     -o cbofs -p ./ -s '2026-03-27T00:00:00Z' -e '2026-03-28T00:00:00Z' \
     -d MLLW -ws nowcast -t stations -vs currents -so co-ops \
-    -cb conf/currents_bins_example.csv
+    -cb conf/currents+bins.csv.example
 ```
 
 ### What changes in the output
@@ -352,7 +352,7 @@ bin/obs_retrieval/get_station_observations_cli.py
 bin/visualization/create_1dplot.py
     new `-cb / --Currents_Bins_Csv` CLI flag → prop.currents_bins_csv
 
-conf/currents_bins_example.csv
+conf/currents+bins.csv.example
     reference CSV with commented examples
 
 tests/coops_currents_bins_test.py         # 10 tests, all passing
