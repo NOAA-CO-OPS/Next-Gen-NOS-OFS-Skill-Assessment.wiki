@@ -314,6 +314,23 @@ rows without.
   resolver handle the rest of a station, leave the `depth` column
   empty on those rows and only fill it on the bins you want to pin.
 
+### Clean-start verification
+
+Cached `.int` paired files, `.obs` files, and pre-existing `cu` CTLs
+from a previous run are reused transparently on a default re-run, which
+masks regressions when the resolver produces a different depth or when
+the bin list changes. Delete the per-bin artefacts before a verification
+pass so the pipeline rebuilds from scratch:
+
+```bash
+rm -f control_files/{cbofs,sfbofs}_cu_station.ctl \
+      control_files/{cbofs,sfbofs}_cu_model_station.ctl \
+      data/observations/1d_station/*_cu_station.obs \
+      data/model/1d_node/*cu*nowcast* \
+      data/skill/1d_pair/*cu*nowcast* \
+      data/visual/*_b*_currents_*.html
+```
+
 ---
 
 ## File inventory (issue #87 implementation)
