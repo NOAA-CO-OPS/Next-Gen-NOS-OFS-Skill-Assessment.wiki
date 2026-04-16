@@ -49,6 +49,7 @@ _Checklist for the assigned reviewer to consult and check off_
 - [ ] Check that documentation in the script is sufficient
 - [ ] Validate the output values (if applicable) to make sure the calculations are correct and make scientific/physical sense; include a comment on the pull request including what validation you performed, for replicability.
 - [ ] Test code both on Windows and Linux (and MacOS, if available), using several OFS as test cases
+- [ ] **Test for all ‘cast’ options: forecast_a, forecast_b, and nowcast**
 - [ ] When approving or commenting on a pull request, add information on the calls you use in case they need to be replicated or referenced.
 
 
