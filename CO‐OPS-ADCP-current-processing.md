@@ -1,18 +1,26 @@
 # CO-OPS ADCP per-bin currents pipeline
 
 End-to-end workflow for retrieving every ADCP bin's observation data and
-resolving an accurate vertical depth for each, including side-looking
-(PICS) ADCPs. Covers the implementation landed under issue #87.
+resolving an accurate vertical depth for each, branched by mounting type
+(up / down / side / unknown). Issue #87 landed the per-bin retrieval +
+side-looking depth resolver; issue #114 collapsed side-looking ADCPs to a
+single dissemination bin; issues #140/#141 added explicit MDAPI mounting
+classification with an `orientation` token persisted on the obs CTL row.
+PR #143 unblocked the end-to-end run by fixing the inventory dedup
+(co-located ADCP + tide gauges at PORTS sites) and the model-side
+indexer (which had been assuming uniform-width coord rows).
 
 ## Contents
 
 1. [Data sources (CO-OPS APIs)](#data-sources-co-ops-apis)
-2. [Depth-resolution decision tree](#depth-resolution-decision-tree)
-3. [Stage-by-stage pipeline](#stage-by-stage-pipeline)
-4. [Worked examples (2026-03-27 nowcast run)](#worked-examples-2026-03-27-nowcast-run)
-5. [User override: currents-bins CSV](#user-override-currents-bins-csv)
-6. [File inventory (issue #87 implementation)](#file-inventory-issue-87-implementation)
-7. [Operational notes](#operational-notes)
+2. [Mounting-type classification](#mounting-type-classification)
+3. [Depth-resolution decision tree](#depth-resolution-decision-tree)
+4. [Stage-by-stage pipeline](#stage-by-stage-pipeline)
+5. [Worked examples (2026-03-27 nowcast run)](#worked-examples-2026-03-27-nowcast-run)
+6. [User override: currents-bins CSV](#user-override-currents-bins-csv)
+7. [Co-located ADCP + tide gauge at PORTS sites](#co-located-adcp--tide-gauge-at-ports-sites)
+8. [File inventory](#file-inventory)
+9. [Operational notes](#operational-notes)
 
 ---
 
@@ -21,31 +29,82 @@ resolving an accurate vertical depth for each, including side-looking
 | Call | Endpoint | Purpose |
 |------|----------|---------|
 | **Datagetter** (per bin) | `GET /api/prod/datagetter?product=currents&station={id}&bin={N}&…` | Pulls the time series for a single bin. Chunked in 30-day windows. Required — without `&bin=N`, only the station's `real_time_bin` is returned. |
-| **Bins metadata** | `GET /mdapi/prod/webapi/stations/{id}/bins.json?units=metric` | Lists every bin: `num`, `depth`, `distance`, `is_pics`, `qc_flag`. Authoritative source of bin depth when non-null. |
-| **Station metadata** | `GET /mdapi/prod/webapi/stations/{id}.json?units=metric` | Provides `height_from_bottom` (hfb) and `center_bin_1_dist` — needed to compute depth for side-looking ADCPs where `bin.depth` is null. |
+| **Bins metadata** | `GET /mdapi/prod/webapi/stations/{id}/bins.json?units=metric` | Lists every bin: `num`, `depth`, `distance`, `is_pics`, `qc_flag`. Also the top-level `real_time_bin` — the dissemination bin chosen for side-looking ADCPs (see [Mounting-type classification](#mounting-type-classification)). Authoritative source of bin depth when non-null. |
+| **Station metadata** | `GET /mdapi/prod/webapi/stations/{id}.json?units=metric` | Provides `height_from_bottom` (hfb), `center_bin_1_dist`, and a pointer to the deployments endpoint. **The deployments are NOT inlined** — `stations/{id}.json` only returns `{"deployments": {"self": "<url>"}}`. |
+| **Deployments metadata** | `GET /mdapi/prod/webapi/stations/{id}/deployments.json?units=metric` | The single source of truth for `orientation` (`up` / `down` / `side`) and the authoritative `sensor_depth` for side-looking units. Issue #141 added this lookup; without it the orientation token came back empty and every downward-looking station was mislabeled "up" in plot titles. |
 
-All three are cached in-process (`_depth_cache`, `_station_info_cache`) so
-each station is hit at most once.
+All four are cached in-process (`_depth_cache`, `_station_info_cache`,
+`_deployment_cache`) so each station is hit at most once. Every
+CO-OPS GET routes through `_rate_limited_get` + `_get_with_retry`
+(semaphore=2, full-jitter exponential backoff, retry on 403/408/429/5xx).
+
+---
+
+## Mounting-type classification
+
+The pipeline canonicalises every CO-OPS currents station to one of
+four symbols — emitted as the **7th token** on the obs CTL coord
+line and read back by every downstream consumer:
+
+| Symbol | Meaning | Retrieval shape |
+|--------|---------|-----------------|
+| `up`     | Bottom-mounted ADCP looking up. Bin 1 is deepest, bin N nearest surface. | **Per-bin fan-out** — one virtual `{parent}_b{NN}` station per bin reported by `bins.json`. |
+| `down`   | Surface-mounted ADCP looking down. Bin 1 nearest surface, bin N deepest. | Same per-bin fan-out as `up`. |
+| `side`   | Side-looking / PICS ADCP. All bins lie at roughly the same depth across a channel. | **Single virtual station** at the dissemination bin (`bins.json.real_time_bin`); issue #114. |
+| `unknown` | Deployment endpoint unreachable AND no fallback signature available. | Per-bin fan-out (defensive — same behaviour as `up`/`down`). |
+
+Classification order (`resolve_mounting_type` in
+`retrieve_t_and_c_station.py`):
+
+1. Read `orientation` from `stations/{id}/deployments.json`. Pass it
+   through `canonicalize_mounting_symbol` — accepts both the
+   currently-deployed vocabulary (`side`/`up`/`down`) and historical
+   synonyms (`horizontal`, `upward`, `downward`, single letters).
+2. If the deployments endpoint is unreachable AND every per-bin
+   `depth` from `bins.json` is null, classify as `side`. The
+   null-depth signature is unambiguous across all 88 production
+   currents stations surveyed in the audit snapshot
+   (`tests/fixtures/coops_adcp_audit_snapshot.csv`).
+3. Otherwise `unknown` — emits a WARNING and falls through to the
+   per-bin fan-out path so the run still produces output.
+
+The classification is validated nightly in CI by
+`tests/coops_adcp_inventory_regression_test.py` against every
+inventory CSV currently in the tree.
 
 ---
 
 ## Depth-resolution decision tree
 
 ```
-for each bin in station metadata:
-    if bin.depth is not None:           # downward-looking / per-bin MDAPI depth
-        obs_depth = float(bin.depth)    # e.g. cb0402, s08010..s10010
-    else:                               # PICS / side-looking ADCP
-        # obs_depth temporarily 0.0 in the CTL; resolved later
-        hfb = station.height_from_bottom   # meters above channel bottom
-        obs_depth = model_h_at_nearest_node - hfb   # see model-CTL step
-        obs_depth = max(0.0, obs_depth)   # clamp when hfb > model bathy
+mounting_type = resolve_mounting_type(deployments_payload)
+
+if mounting_type == 'side':
+    # One virtual station at the dissemination bin (issue #114).
+    bin_num  = bins_payload.real_time_bin       # or user-pinned bin via CSV
+    obs_depth = deployments.sensor_depth        # authoritative if present
+                  or  deployments.measured_depth - deployments.height_from_bottom
+                  or  model_h_at_nearest_node  - hfb    # final fallback at model-CTL time
+    obs_depth = max(0.0, obs_depth)             # clamp when hfb > model bathy
+
+else:    # 'up' / 'down' / 'unknown' — per-bin fan-out
+    for each bin in bins_payload.bins:
+        obs_depth = float(bin.depth)            # always populated on up/down
 ```
 
 **Never fall back to `bin.distance` as a depth proxy.** `distance` is the
 horizontal range from a side-looking sensor to the bin centre (along the
 acoustic beam); treating it as a vertical depth labels a bin 90 m deep in
 10 m of water and mis-pairs every sample with the wrong model layer.
+
+**Why side-looking went from N bins to one** (issue #114): a side-looking
+ADCP measures a single depth, sampled horizontally across a channel.
+Pre-#114, the pipeline emitted one virtual station per bin (e.g. 48 bins
+for `cb1401`), all at the same resolved depth, producing 48 redundant
+comparisons against the same model surface layer. The single-bin
+collapse cuts plot count by ~48× per station with no information loss.
+Users who specifically want to inspect a non-default bin can still pin
+one (or several) via the [currents-bins CSV](#user-override-currents-bins-csv).
 
 ---
 
@@ -59,35 +118,45 @@ retrieve_t_and_c_station            →  write_obs_ctlfile          →  write_o
 
 ### 1. Retrieval — `src/ofs_skill/obs_retrieval/retrieve_t_and_c_station.py`
 
-* `_get_station_depth(id)` — fetches `/bins.json`; returns `bins[]` with `num`, `depth`, `distance`, `is_pics`.
-* `_get_station_info(id)` — fetches `/stations/{id}.json`; returns `height_from_bottom` (hfb), `center_bin_1_dist`.
-* `_retrieve_currents_all_bins(id)` — iterates every bin from the metadata, issues one chunked datagetter call per bin (`&bin=N`), returns `dict[int, DataFrame]`. Each DataFrame carries `df.attrs['bin']`, `df.attrs['depth']`, `df.attrs['orientation']`, `df.attrs['height_from_bottom']`.
-* `_get_with_retry` — exponential-backoff retries on 403/429/5xx (6 attempts, base 2 s).
-* Concurrency: 2 CO-OPS workers at the station level during the currents branch (from `_COOPS_CURRENTS_MAX_WORKERS` in `write_obs_ctlfile.py` and the capped `obs_coops_workers` in `get_station_observations.py`). Lower than other variables because a single ADCP now fans out to N HTTP calls.
+* `get_station_depth(id)` — fetches `/bins.json`; returns the full payload (per-bin `num`, `depth`, `distance`, `is_pics`, `qc_flag` plus top-level `real_time_bin`, `bin_size`, `center_bin_1_dist`).
+* `get_station_info(id)` — fetches `/stations/{id}.json`; returns `height_from_bottom` (hfb), `center_bin_1_dist`. **Does not include deployments** — that endpoint must be hit separately.
+* `get_station_deployment(id)` — fetches `/stations/{id}/deployments.json` and returns the canonical `orientation`, `sensor_depth`, `measured_depth`, and the per-deployment array. The latent bug at `retrieve_t_and_c_station.py:688-692` (pre-issue-#141) was reading `orientation` from `/stations/{id}.json`'s inlined `deployments` pointer — that endpoint only returns the URL, not the metadata, so every station classified as empty / `unknown` and got bumped into the per-bin fallback.
+* `resolve_mounting_type(deployment_info)` — see [Mounting-type classification](#mounting-type-classification).
+* `_retrieve_side_looking_currents(...)` — issue #140 happy path: one virtual station at the MDAPI `real_time_bin`, depth pulled from `deployments.sensor_depth` (or `measured_depth - hfb` as fallback). Honours user-pinned bins from the currents CSV, with a WARNING if the user choice diverges from the dissemination bin.
+* `_retrieve_per_bin_currents(...)` — `up` / `down` / `unknown` path: iterate every bin reported by `bins.json`, one chunked datagetter call per bin (`&bin=N`), returns `dict[int, DataFrame]`. Each DataFrame carries `df.attrs['bin']`, `df.attrs['depth']`, `df.attrs['orientation']`, `df.attrs['mounting_type']`, `df.attrs['height_from_bottom']`.
+* `_get_with_retry` — full-jitter exponential backoff (10 attempts, 10 s base, 120 s cap; retry statuses 403/408/429/500/502/503/504). The audit-test fetch helper at `tests/manual/coops_adcp_orientation_audit_test.py` gets a lighter 4-attempt linear backoff so a single transient blip in ~176 MDAPI calls doesn't fail a CI run.
+* Concurrency: 2 CO-OPS workers at the station level during the currents branch (from `_COOPS_CURRENTS_MAX_WORKERS` in `write_obs_ctlfile.py` and the capped `obs_coops_workers` in `get_station_observations.py`). Lower than other variables because an `up`/`down` ADCP fans out to N HTTP calls.
 
 ### 2. Obs CTL writer — `src/ofs_skill/obs_retrieval/write_obs_ctlfile.py`
 
-One two-line block per bin, with a virtual ID `{parent}_b{NN}`:
+One two-line block per emitted virtual station, with virtual ID
+`{parent}_b{NN}`:
 
 ```
-cb1401_b22 cb1401_b22_cu_cbofs_CO-OPS "Newport News Shipbuilding (bin 22)"
-  <lat> <lon> <zdiff> <obs_depth> <shift> <hfb>
+cb1401_b15 cb1401_b15_cu_cbofs_CO-OPS "Newport News Shipbuilding (bin 15)"
+  <lat> <lon> <zdiff> <obs_depth> <shift> <hfb> <mounting_type>
 ```
 
-Columns on the coord line (all 6 always emitted for `cu`):
+Columns on the coord line (CO-OPS currents rows emit **all 7**; other
+sources still emit the legacy 6):
 
 | # | Field | Meaning |
 |---|-------|---------|
 | 1 | lat | Station latitude |
 | 2 | lon | Station longitude |
 | 3 | zdiff | Datum shift (unused for currents — 0.0) |
-| 4 | **obs_depth** | Bin depth (m, positive down). Set from `bin.depth` when available, else 0.0 as a placeholder for side-looking ADCPs. |
+| 4 | **obs_depth** | Bin depth (m, positive down). Set from `bin.depth` for `up`/`down`, from `deployments.sensor_depth` for `side`, or 0.0 as a placeholder when the side-looking resolver needs to back-patch from model bathymetry. |
 | 5 | shift | Bias shift (unused for currents — 0.0) |
-| 6 | **hfb** | `height_from_bottom` (m). Non-zero only for CO-OPS ADCPs whose MDAPI depth was null. The side-looking resolution marker. |
+| 6 | **hfb** | `height_from_bottom` (m). Non-zero only for CO-OPS side-looking ADCPs whose MDAPI per-bin depth was null. The side-looking resolver's fallback trigger. |
+| 7 | **mounting_type** | Canonical mounting symbol (`side`/`up`/`down`/`unknown`). New as of issue #141 — persists the deployment-endpoint classification so downstream readers don't need to re-derive it. Legacy CTL files written before this field exists are forward-compatible: every consumer treats a missing 7th token as empty string. |
 
-NDBC / USGS / CHS stations also emit 6 fields (`hfb = 0.00`) to keep the
-file rectangular so that `np.array(coord_rows)` works in downstream
-indexing.
+NDBC / USGS / CHS currents rows still emit 6 fields (no `mounting_type`).
+The model-side depth indexer (`indexing.py`) reads
+`station_ctl_file_extract[idx][3]` positionally — it does **not**
+wrap the coord rows in `np.array(...)`, so mixed-width rows in the
+same CTL are tolerated. PR #143 replaced the legacy
+`np.array(coord_rows)[:, 3][idx]` pattern at five sites after NumPy
+2.x started rejecting ragged inputs with "inhomogeneous shape".
 
 ### 3. Model CTL writer — `src/ofs_skill/model_processing/write_ofs_ctlfile.py`
 
@@ -101,10 +170,17 @@ list_of_nearest_layer,
 list_of_depths           = index_nearest_depth(prop, list_of_nearest_node, model, extract[-1], …)
 ```
 
-`_resolve_side_looking_depths` is the depth-correction pass for PICS /
-side-looking ADCPs:
+`_resolve_side_looking_depths` is the depth-correction pass for
+side-looking ADCPs that didn't carry a deployment-derived
+`sensor_depth` at obs-CTL write time (the depth column landed as 0.0
+and the side-looking resolver has to back-patch from model bathymetry).
+Trigger order:
 
-1. For each coord row where field 6 (hfb) > 0 and field 4 (obs_depth) ≤ 0.01:
+1. For each coord row: **prefer the 7th token (mounting_type)** — if it
+   reads `side`, the row is side-looking regardless of the numeric
+   fields. If the 7th token is missing (legacy CTL written before issue
+   #141), fall back to `hfb > 0` AND `obs_depth ≤ 0.01`. Skip the row
+   if either gate fails.
 2. Look up model bathymetry at the nearest node via `_model_bathymetry_at_node`:
    * ROMS: `|h[node]|` (flat index into `h_rho`).
    * FVCOM: `|h[node]|` if present, else deepest `z[:,node,0]`.
@@ -112,6 +188,9 @@ side-looking ADCPs:
 3. `obs_depth = max(0.0, water_depth - hfb)`.
 4. Mutate field 4 in `extract[-1]` **in place**, so the subsequent `index_nearest_depth` call sees the corrected obs depth and chooses the right vertical model layer.
 5. Back-write the updated station.ctl so all downstream readers (pairing, plotting) see the resolved depth.
+6. Invalidate the parser cache for that CTL — plotting reads from
+   `_OBS_CTL_CACHE` and would otherwise serve the pre-backpatch
+   (`depth=0`) row, producing a misleading title.
 
 Each resolution is logged:
 
@@ -123,10 +202,19 @@ Updated 106 side-looking ADCP obs depths in ./control_files/cbofs_cu_station.ctl
 
 ### 4. `index_nearest_depth` — `src/ofs_skill/model_processing/indexing.py`
 
-Operates on `extract[-1][idx][3]` (the obs depth). No changes beyond the
-coordinate-cache addition for repeated ADCP coords; because the depth is
-now correctly populated before this call, nearest-layer selection is
-meaningful even for side-looking ADCPs.
+Reads each station's obs depth as `station_ctl_file_extract[idx][3]`
+— positional list indexing, **never** wrapping the coord rows in
+`np.array(...)`. That guard exists because the CO-OPS currents
+rows carry a 7th orientation token while NDBC / USGS / CHS rows do
+not, so a CTL file can hold both 7- and 6-field coord rows. NumPy
+2.x rejects ragged inputs to `np.array` with "inhomogeneous shape",
+which would otherwise crash the whole pipeline on the first
+mixed-source currents run.
+
+Because the depth is now correctly populated before this call
+(per-bin values for `up`/`down`, sensor_depth or back-patched
+bathymetry for `side`), nearest-layer selection is meaningful for
+every mounting type.
 
 ### 5. Plot-title annotation — `src/ofs_skill/visualization/plotting_functions.py`
 
@@ -152,35 +240,39 @@ prefix and shows only `Obs depth — Model depth`.
 
 ## Worked examples (2026-03-27 nowcast run)
 
-### cb0402 Naval Station Norfolk (downward ADCP, MDAPI depth)
+### cb0402 Naval Station Norfolk (downward ADCP)
 
+* `deployments.orientation = 'down'`. Per-bin fan-out applies.
 * MDAPI `bins[4].depth = 6.26` — used directly.
-* hfb = None (not emitted as side-looking).
+* CTL coord line for bin 4: `... 0.0  6.26  0.0  0.00  down`.
 * Title: `Bin 04 — Obs depth -6.3 m — Model depth -6.1 m`.
 
-### cb1401 Newport News (side-looking, 48 bins)
+### cb1401 Newport News (side-looking — issue #114 single-bin collapse)
 
 * MDAPI bins all have `depth: null`; `distance` ranges 5–193 m along the beam.
-* Station meta: `height_from_bottom = 10.30`.
-* CBOFS bathy at nearest rho node: `h = 13.01 m`.
-* Resolved: all 48 bins → `13.01 − 10.30 = 2.71 m`.
-* Title for every bin: `Bin NN — Obs depth -2.7 m — Model depth -2.9 m`.
+* `deployments.orientation = 'side'`, `sensor_depth = 2.71 m`, `real_time_bin = 15`.
+* **Emitted: one virtual station `cb1401_b15`** at depth 2.71 m. Pre-#114 this fanned out to 48 virtual stations all at the same resolved depth.
+* If the deployment endpoint had returned no `sensor_depth`, the model-side resolver would back-patch from `water_depth − hfb` (`13.01 − 10.30 = 2.71 m`) and reach the same answer.
+* Title: `Bin 15 — Obs depth -2.7 m — Model depth -2.9 m`.
 
-### cb1301 Chesapeake City (side-looking, 23 bins, near-bottom)
+### cb1301 Chesapeake City (side-looking, near-bottom)
 
-* hfb = 0.18 m.
-* CBOFS bathy = 10.70 m.
-* Resolved: `10.70 − 0.18 = 10.52 m`.
-* Title: `Bin NN — Obs depth -10.5 m — Model depth -10.4 m`.
+* `orientation = 'side'`, `sensor_depth = 10.52 m`, `real_time_bin = 10`, `hfb = 0.18 m`.
+* Emitted: one virtual station `cb1301_b10` at depth 10.52 m.
+* Title: `Bin 10 — Obs depth -10.5 m — Model depth -10.4 m`.
 
 ### cb1001 Cove Point LNG Pier (side-looking, hfb > model bathy)
 
-* hfb = 11.91 m; CBOFS `h = 9.67 m` at the nearest rho node — the model
-  doesn't resolve the dredged LNG berth.
-* Resolver clamps `max(0, 9.67 − 11.91) = 0.0`.
-* All 35 bins pair against the surface model layer.
-* Title: `Bin NN — Obs depth -0.0 m — Model depth -0.2 m`.
-* Future improvement: swap model bathy for external high-resolution
+* `orientation = 'side'`, `hfb = 11.91 m`. CBOFS `h = 9.67 m` at the
+  nearest rho node — the model doesn't resolve the dredged LNG berth.
+* If `deployments.sensor_depth` is populated for this station (it
+  was, in the 2026-03-27 snapshot, at 9.49 m), the obs CTL writes
+  that value directly and no model-side back-patch is needed.
+* If the deployments endpoint were unreachable, the model-side
+  resolver would clamp `max(0, 9.67 − 11.91) = 0.0`, pairing the
+  station against the surface model layer and logging a WARNING that
+  skill metrics for the station may be meaningless. Future
+  improvement: swap model bathy for external high-resolution
   bathymetry (NCEI CUDEM) or search a local max-depth neighbourhood
   around the nearest node instead of the point value.
 
@@ -265,18 +357,20 @@ python bin/visualization/create_1dplot.py \
 
 ### What changes in the output
 
-Given the CSV above, `cbofs_cu_station.ctl` now contains exactly **4
-entries** instead of 129:
+Given the CSV above (which would also reuse `cb1001`'s side-looking
+classification rather than override to `up` in real-world use), the
+4-entry `cbofs_cu_station.ctl` looks like this with the 7-field coord
+line introduced by issue #141:
 
 ```
 cb1001_b01 cb1001_b01_cu_cbofs_CO-OPS "Cove Point LNG Pier (SL-ADP) (bin 01)"
-  38.403 -76.384 0.0  3.50  0.0  0.00
+  38.403 -76.384 0.0  3.50  0.0  0.00  up
 cb1001_b15 cb1001_b15_cu_cbofs_CO-OPS "Cove Point LNG Pier (SL-ADP) (bin 15 / mid-column)"
-  38.403 -76.384 0.0  9.00  0.0  0.00
+  38.403 -76.384 0.0  9.00  0.0  0.00  up
 cb1001_b30 cb1001_b30_cu_cbofs_CO-OPS "Cove Point LNG Pier (SL-ADP) (bin 30 / near-surface)"
-  38.403 -76.384 0.0  13.50  0.0  0.00
+  38.403 -76.384 0.0  13.50  0.0  0.00  up
 cb1301_b10 cb1301_b10_cu_cbofs_CO-OPS "Chesapeake City (bin 10 / near-bottom)"
-  39.531 -75.828 0.0  0.00  0.0  0.18
+  39.531 -75.828 0.0  0.00  0.0  0.18  side
 ```
 
 Notes on what the depth column reflects:
@@ -287,6 +381,10 @@ Notes on what the depth column reflects:
 - `cb1301_b10` → `0.00` with `hfb = 0.18` — no depth was supplied in
   the CSV, so the normal side-looking resolver runs at model-CTL time
   and back-patches the depth to `water_depth - 0.18 m`.
+- Mounting tokens come from the user's `orientation` column when set
+  (passed through `canonicalize_mounting_symbol` so values like
+  `Side-Looking` still emit a clean `side`), otherwise from MDAPI's
+  `deployments.orientation` for the parent station.
 
 ### Behaviour matrix
 
@@ -333,19 +431,65 @@ rm -f control_files/{cbofs,sfbofs}_cu_station.ctl \
 
 ---
 
-## File inventory (issue #87 implementation)
+## Co-located ADCP + tide gauge at PORTS sites
+
+PORTS sites routinely have a CO-OPS tide gauge and a CO-OPS currents
+ADCP within a few hundred metres of each other — close enough that
+rounding lat/lon to 2 decimals (≈ 1.1 km grid) collapses them. The
+inventory dedup in `get_inventory_datasets`
+(`src/ofs_skill/obs_retrieval/ofs_inventory_stations.py`) used to
+group by `(Source, round(X,2), round(Y,2))` and aggregate with
+`agg('first')` for `ID` and `agg('max')` (boolean OR) for the
+capability flags. At Old Port Tampa:
+
+| ID       | Type            | Lat     | Lng      | Rounded         |
+|----------|-----------------|---------|----------|-----------------|
+| `8726607` | Tide gauge     | 27.8578 | -82.5528 | (27.86, -82.55) |
+| `t02010`  | Currents ADCP  | 27.8629 | -82.5537 | (27.86, -82.55) |
+
+Both rounded to the same grid cell. `agg('first')` kept the
+tide-gauge ID (it was inserted earlier in the per-source dict
+because the water-level inventory pass runs before the currents
+pass). `agg('max')` OR'd `has_cu=True` onto the kept row.
+Downstream currents retrieval then fired against `station=8726607`
+and got 404 on `/deployments.json` and 400 on the datagetter — the
+real ADCP was silently dropped from the inventory.
+
+PR #143 (commit `700b2da`) switched the groupby key to
+`(Source, ID)`. Every per-source inventory module already emits one
+row per unique station ID, so this is a defensive no-op for healthy
+inputs and never merges two distinct IDs. Cross-source dedup
+remains intentionally disabled by keeping `Source` in the key.
+
+Regression coverage: `tests/inventory_dedup_test.py` exercises the
+Old Port Tampa case, within-source ID-dup OR behaviour, and the
+cross-source preservation guarantee.
+
+---
+
+## File inventory
 
 ```
 src/ofs_skill/obs_retrieval/retrieve_t_and_c_station.py
-    _get_station_depth, _get_station_info,
-    _retrieve_currents_all_bins, _fetch_currents_chunked, _get_with_retry
+    get_station_depth, get_station_info, get_station_deployment
+    resolve_mounting_type, canonicalize_mounting_symbol,
+        emit_adcp_mounting_summary
+    _resolve_side_real_time_bin, _resolve_side_sensor_depth
+    _retrieve_side_looking_currents  (issue #114 / #140 happy path)
+    _retrieve_per_bin_currents       (up / down / unknown)
+    _retrieve_currents_legacy_fallback
+    _rate_limited_get, _get_with_retry, _fetch_currents_chunked
 
 src/ofs_skill/obs_retrieval/write_obs_ctlfile.py
-    _process_coops_station (6-field coord line with hfb, bin_overrides)
-    _process_usgs_station / _process_ndbc_station / _process_chs_station
-        (6-field coord line for cu; hfb = 0.00 placeholder)
+    _process_coops_station_currents (7-field coord line, bin_overrides)
+    _process_usgs / _ndbc / _chs station (6-field coord line for cu)
     _COOPS_CURRENTS_MAX_WORKERS = 2
     write_obs_ctlfile(..., currents_bins_csv=None)
+    emit_adcp_mounting_summary called at end of currents branch
+
+src/ofs_skill/obs_retrieval/ofs_inventory_stations.py
+    get_inventory_datasets — dedup by (Source, ID); see "Co-located
+        ADCP + tide gauge at PORTS sites"
 
 src/ofs_skill/obs_retrieval/currents_bins_override.py
     BinSpec, load_currents_bins_csv, bin_spec_lookup
@@ -357,39 +501,95 @@ src/ofs_skill/obs_retrieval/get_station_observations.py
 
 src/ofs_skill/model_processing/write_ofs_ctlfile.py
     _model_bathymetry_at_node, _resolve_side_looking_depths
+        (trigger on 7th token == 'side' first, fall back to hfb > 0
+         for legacy CTLs)
 
 src/ofs_skill/model_processing/indexing.py
-    coord_cache shared across fvcom/roms/schism branches
+    Positional indexing: station_ctl_file_extract[idx][3]
+        (NO np.array(...) wrap — tolerates ragged rows from
+         CO-OPS 7-field + NDBC 6-field mixes)
 
 src/ofs_skill/visualization/plotting_functions.py
     _build_depth_line, _lookup_obs_depth,
     _load_obs_station_depths, _load_model_station_depths
+    ADCP-type line shown in plot titles (HTML + static PNG)
 
 bin/obs_retrieval/get_station_observations_cli.py
 bin/visualization/create_1dplot.py
-    new `-cb / --Currents_Bins_Csv` CLI flag → prop.currents_bins_csv
+    `-cb / --Currents_Bins_Csv` CLI flag → prop.currents_bins_csv
 
 conf/currents+bins.csv.example
     reference CSV with commented examples
 
-tests/coops_currents_bins_test.py         # 10 tests, all passing
-tests/currents_bins_override_test.py      # 9 tests, all passing
+tests/coops_currents_bins_test.py          # currents-bins CSV parsing + apply
+tests/currents_bins_override_test.py       # BinSpec + lookup behaviour
+tests/coops_adcp_mounting_test.py          # mounting-symbol canonicaliser
+tests/coops_adcp_inventory_regression_test.py
+    Asserts every CO-OPS currents station in every checked-in
+    inventory CSV resolves to {side, up, down} (never unknown).
+    Driven by tests/fixtures/coops_adcp_audit_snapshot.csv.
+tests/manual/coops_adcp_orientation_audit_test.py
+    Live MDAPI audit of every CO-OPS currents station (~88).
+    Pytest -m manual; not in default CI. Has retry/backoff so a
+    single transient blip in ~176 calls doesn't kill the run.
+tests/inventory_dedup_test.py
+    Old Port Tampa preservation + within-source ID-dup OR +
+    cross-source preservation.
+tests/indexing_ragged_ctl_test.py
+    Static + positive guard against re-introducing
+    np.array(station_ctl_file_extract)[:, 3] which fails on
+    NumPy 2.x with ragged CO-OPS + NDBC rows.
 ```
 
 ---
 
 ## Operational notes
 
-* Every new or missing bin triggers a datagetter call; a station with 48
-  bins requires 48 GETs. Rate-limiting is managed with the 2-worker cap
-  and retries; a warm run through all of cbofs currents takes ~3–5 min.
-* The obs station.ctl is **rewritten** by `_resolve_side_looking_depths`.
-  If you're debugging, the pre- and post-resolution state can be diffed
-  by snapshotting the file before running the model CTL step.
-* Pre-existing `{ofs}_cu_station.ctl` files produced before this change
-  have only 5 coord fields; delete them before the first run on a fresh
-  tree so the new writer regenerates the 6-field format.
+* Every new or missing bin on an `up`/`down` ADCP triggers a datagetter
+  call. Side-looking stations only ever issue one datagetter call
+  (the dissemination bin) regardless of how many physical bins are
+  reported — issue #114's single-virtual-station collapse. A warm run
+  through all of cbofs currents takes ~3–5 min; the time is
+  dominated by `up`/`down` stations.
+* Rate-limiting + retry: all CO-OPS GETs route through
+  `_rate_limited_get` (semaphore=2, 0.5 s minimum gap) →
+  `_get_with_retry` (10 attempts, 10 s base, 120 s cap, retry on
+  403/408/429/5xx). End-of-run summary log at WARNING when any chunk
+  dropped or backup used; grep via `'CO-OPS retrieval summary'`.
+* Mounting-type tally at the end of every currents run:
+  `emit_adcp_mounting_summary` prints a one-line breakdown of how
+  many `side`/`up`/`down`/`unknown` stations were processed. Useful
+  for spotting an MDAPI vocabulary drift or a station whose
+  deployment-endpoint outage flipped it to `unknown`.
+* The obs station.ctl is **rewritten** by `_resolve_side_looking_depths`
+  when any side-looking row needs back-patching. Pre- and
+  post-resolution state can be diffed by snapshotting the file before
+  the model CTL step.
+* Pre-existing `{ofs}_cu_station.ctl` files written before issue
+  #141 will have 6 coord fields (no `mounting_type` 7th token). The
+  side-looking resolver still triggers correctly on them via the
+  `hfb > 0` legacy gate. New runs regenerate the 7-field format
+  automatically; no manual cleanup needed.
 * `height_from_bottom > model_bathy` is a genuine model-vs-observation
   mismatch, not a bug. The clamp to 0.0 produces a near-surface pair
   rather than a negative depth; an out-of-band note on the plot may be
   worth adding later.
+* **CO-OPS observed-data vs predicted-data**: the pipeline queries
+  `product=currents` (observed ADCP). Some PORTS stations have an
+  active MDAPI deployment record but no observed currents data
+  flowing — the PORTS DataPlot page falls back to
+  `product=currents_predictions` (harmonic predictions) in that
+  case. The skill pipeline's "no bins with data" message reports
+  the observed state honestly; cross-check with
+  `datagetter?product=currents&station={id}&date=latest` before
+  treating it as a pipeline bug. Verified Tampa Bay example: t02010
+  live, t01010 / t03010 / t04010 observed-currents-empty for months
+  or years despite MDAPI claiming they're deployed.
+* **`obs_water_depth` in skill CSVs (known issue)**: the
+  per-bin `obs_water_depth` column in
+  `skill_{ofs}_currents_*.csv` currently reads the `hfb`
+  (column 6) value rather than the per-bin `obs_depth` (column 4)
+  for CO-OPS ADCPs, so all bins at a station show the same value.
+  `mod_water_depth` is correct per bin. Not blocking; downstream
+  consumers should prefer the model-side column or read depths
+  from the obs CTL directly.
