@@ -1,14 +1,90 @@
 # CO-OPS ADCP per-bin currents pipeline
 
-End-to-end workflow for retrieving every ADCP bin's observation data and
-resolving an accurate vertical depth for each, branched by mounting type
-(up / down / side / unknown). Issue #87 landed the per-bin retrieval +
-side-looking depth resolver; issue #114 collapsed side-looking ADCPs to a
-single dissemination bin; issues #140/#141 added explicit MDAPI mounting
-classification with an `orientation` token persisted on the obs CTL row.
-PR #143 unblocked the end-to-end run by fixing the inventory dedup
-(co-located ADCP + tide gauges at PORTS sites) and the model-side
-indexer (which had been assuming uniform-width coord rows).
+## Summary
+
+CO-OPS operates Acoustic Doppler Current Profilers (ADCPs) at PORTS
+sites across the US coastline. Each instrument reports water velocity
+at several discrete depths in the water column — those depths are
+called **bins**. To validate an OFS model's current predictions
+against these observations, the skill-assessment pipeline has to
+download every bin's time series, decide what depth each one
+actually corresponds to, then pair each bin against the right
+vertical layer in the model.
+
+This is more involved than it sounds because CO-OPS ADCPs come in
+three different physical configurations and the depth-resolution
+recipe is different for each:
+
+| Mounting | How it samples | Depth source |
+|----------|----------------|--------------|
+| **Up-looking** (bottom-mounted, beam aimed at the surface) | Each bin samples a different depth in the water column. | MDAPI reports a depth per bin directly. Use it. |
+| **Down-looking** (surface-mounted, beam aimed at the bottom) | Same — each bin is a different depth. | MDAPI reports a depth per bin directly. Use it. |
+| **Side-looking** / PICS (sensor mounted on a pier, beam aimed horizontally across a channel) | All bins are at roughly the **same** depth — they sample different horizontal positions, not different depths. | MDAPI reports `depth: null` for every bin. Depth has to be derived from the deployment record (`sensor_depth` or `measured_depth − height_from_bottom`), or as a last resort from the model bathymetry at the nearest node. |
+
+The pipeline classifies each station as `up` / `down` / `side` /
+`unknown` from its MDAPI deployment metadata, then takes one of two
+retrieval paths:
+
+* **`up` and `down`** stations fan out to one virtual station per bin
+  — e.g. an upward-looking ADCP with 20 bins emits 20 virtual stations
+  named `{parent}_b01` through `{parent}_b20`, each paired against
+  its own model layer.
+* **`side`** stations collapse to **one virtual station** at the
+  MDAPI-designated dissemination bin (`real_time_bin`). Issue #114
+  added this collapse — a side-looking ADCP physically samples a
+  single depth, so emitting 48 redundant virtual stations all at the
+  same depth was just visual clutter.
+
+The mounting classification is persisted as the 7th token on the obs
+control file's coord line (issue #141), so every downstream consumer
+— pairing, plotting, the skill table — can read it without
+re-deriving it from numeric fields.
+
+### High-level flow
+
+```
+MDAPI inventory          →   retrieve_t_and_c_station    →   write_obs_ctlfile
+(stations + their            (one datagetter call per          (one CTL row per
+ mounting types)              bin, 30-day chunks,                emitted virtual station,
+                              concurrency=2, retries)            with mounting symbol)
+
+                         →   write_ofs_ctlfile           →   get_skill (pair)
+                              (model layer nearest               (per-bin .int file
+                               each obs depth;                    matching obs ↔ model)
+                               back-patch side-looking
+                               depths from model
+                               bathymetry if needed)
+
+                         →   plotting_functions
+                              (timeseries + wind-rose
+                               HTML per virtual station;
+                               depth + mounting in titles)
+```
+
+### What's new since issue #87 landed the pipeline
+
+- **Issue #114** — side-looking ADCPs now collapse to one virtual
+  station instead of N. Plot count drops ~48× per side-looking site
+  with no information loss.
+- **Issues #140 / #141** — mounting type explicitly resolved from
+  `/stations/{id}/deployments.json` (not the inlined `deployments`
+  pointer on `/stations/{id}.json`, which only contains a URL). The
+  canonical `side` / `up` / `down` / `unknown` symbol is persisted on
+  the obs CTL.
+- **PR #143** — two end-to-end blockers fixed: (1) the inventory
+  dedup no longer collapses co-located CO-OPS tide-gauges and ADCPs
+  at PORTS sites (Old Port Tampa was the smoking-gun case); (2) the
+  model-side depth indexer no longer assumes uniform-width coord
+  rows, which would otherwise crash on any CTL that mixes CO-OPS
+  ADCP rows (7 fields) with NDBC rows (6 fields).
+
+If you're new to the pipeline, the [Mounting-type
+classification](#mounting-type-classification) and
+[Depth-resolution decision tree](#depth-resolution-decision-tree)
+sections are the two key concepts; everything else hangs off them.
+The [Worked examples](#worked-examples-2026-03-27-nowcast-run)
+section is the fastest way to see the resolver in action against
+real CBOFS stations.
 
 ## Contents
 
