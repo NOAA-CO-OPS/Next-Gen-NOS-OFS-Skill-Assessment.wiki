@@ -784,3 +784,29 @@ tidal band to 0.0041 m amplitude RMSE, and an exact convention round-trip. The
 only differences are confined to the long-period band, where a ~month-long record
 is intrinsically ill-conditioned and the two packages legitimately differ in what
 they resolve, infer, or drop.
+
+### Validation utility
+
+The script that produced these results is archived with this wiki (not in the code
+repository). It is a self-contained CLI: given a Fortran HA log (`W*.log`) and the
+`.obs` series it analysed, it runs both validations above and writes the statistics
+table, figures, and report.
+
+- **Download:** [`validate_fortran_ha.py`](https://raw.githubusercontent.com/wiki/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment/scripts/validate_fortran_ha.py)
+- **Usage notes:** [`scripts/README.md`](https://raw.githubusercontent.com/wiki/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment/scripts/README.md)
+
+It requires a Python environment with the `ofs_skill` package importable (plus
+`utide`, `numpy`, `pandas`, `matplotlib`). Example:
+
+```bash
+python validate_fortran_ha.py \
+    --fortran-log W8638901.log \
+    --obs-file 8638901W_CB.obs \
+    --latitude 37.033 \
+    --station-id 8638901 \
+    --station-name "Chesapeake Channel (CBBT)" \
+    --out-dir ha_validation
+```
+
+The files can also be retrieved by cloning the wiki:
+`git clone https://github.com/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment.wiki.git`.
