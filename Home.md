@@ -4,6 +4,7 @@ Welcome to the dev-Next-Gen-NOS-OFS-Skill-Assessment wiki! This fork of [Next-Ge
 
 - **[Setup and Installation](Setup-and-Installation)** — one-command developer setup with `make setup`: creates the conda environment, installs the package in development mode, and installs the pre-commit hooks. Includes a full reference for all Makefile targets, Windows notes, and troubleshooting.
 - For manual installation routes (pip + virtualenv, or step-by-step conda), see the [README](https://github.com/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment#readme).
+- **[Configuration File Reference](Configuration-File-Reference)** — every setting in `conf/ofs_dps.conf` explained: directories, data source URLs, parallelization, and runtime settings, with example use cases such as writing output to an external directory or disk.
 
 ## Development
 
