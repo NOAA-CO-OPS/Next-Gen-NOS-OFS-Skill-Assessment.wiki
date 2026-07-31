@@ -180,3 +180,13 @@ model_historical_dir=/mnt/archive/cbofs_2024
 [settings]
 use_s3_fallback=True
 ```
+
+## logging.conf
+
+Alongside `ofs_dps.conf`, the `conf/` directory contains a second configuration file, `logging.conf`, which determines how the skill assessment collects logging entries -- used mainly for debugging -- as the software runs.
+
+Here, you can choose whether to save logging entries to a text file or print them to screen as the software runs. The default is print to screen. If instead you want to save logging entries to a text file, use a hash (#) to comment out `handlers=screen` in the 'logger_root' section (pink #1 arrow), and `keys=screen` in the 'handlers' section (blue #2 arrow). Then, in the same sections, uncomment the lines that say `handlers=fileHandler` and `keys=fileHandler`. If saving logging entries to a text file, `logging.conf` should look like this:
+
+![logging_conf](images/logging_conf.png)
+
+When saving to a file, the log is written to `/working_directory/log/`. See [Logging in the 1D Output Reference](1D-Output-Reference#logging) for what the log contains and how to use it.
