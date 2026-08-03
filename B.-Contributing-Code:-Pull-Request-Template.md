@@ -29,7 +29,7 @@ _No/Yes_
 _No/Yes + tag Atieh if yes_
 
 **Does this impact code development work on adding ADCIRC?**
-_No/Yes + tag Jack if yes_
+_No/Yes + tag Dan if yes_
 
 **Does this impact the expected number of output files for integration tests (i.e., will the integration test fail even though code changes result in desired change in outputs?)**
 _No/Yes + info_
