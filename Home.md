@@ -2,13 +2,13 @@ Welcome to the dev-Next-Gen-NOS-OFS-Skill-Assessment wiki! This fork of [Next-Ge
 
 ## Setup / Installation
 
-- **[Setup and Installation](Setup-and-Installation)** — getting the code, one-command developer setup with `make setup`, manual pip + venv and conda routes, USGS API key configuration, Windows notes, and installation troubleshooting.
-- **[Configuration File Reference](Configuration-File-Reference)** — every setting in `conf/ofs_dps.conf` explained: directories, data source URLs, parallelization, and runtime settings, with example use cases such as writing output to an external directory or disk. Also covers `logging.conf`.
-- **[Package Structure and Programmatic Usage](Package-Structure-and-Programmatic-Usage)** — repository layout, the `ofs_skill` Python package, and how to use it from your own code.
+- **[Setup and Installation](1.-Setup-and-Installation)** — getting the code, one-command developer setup with `make setup`, manual pip + venv and conda routes, USGS API key configuration, Windows notes, and installation troubleshooting.
+- **[Configuration File Reference](2.-Configuration-File-Reference)** — every setting in `conf/ofs_dps.conf` explained: directories, data source URLs, parallelization, and runtime settings, with example use cases such as writing output to an external directory or disk. Also covers `logging.conf`.
+- **[Package Structure and Programmatic Usage](3.-Package-Structure-and-Programmatic-Usage)** — repository layout, the `ofs_skill` Python package, and how to use it from your own code.
 
 ## User Guide
 
-- **[OFS Background and Concepts](OFS-Background-and-Concepts)** — the Operational Forecast Systems, nowcasts vs. forecasts, run modes (nowcast, forecast_a, forecast_b), the horizon skill add-on, field vs. station files, data retention, vertical datums, and observation data sources.
+- **[OFS Background and Concepts](4.-OFS-Background-and-Concepts)** — the Operational Forecast Systems, nowcasts vs. forecasts, run modes (nowcast, forecast_a, forecast_b), the horizon skill add-on, field vs. station files, data retention, vertical datums, and observation data sources.
 - **[Downloading OFS Model Data](Downloading-OFS-Model-Data)** — retrieving model output from the NODD S3 bucket with `get_model_data.py`.
 - **[Running the 1D Skill Assessment](Running-the-1D-Skill-Assessment)** — the station-based skill assessment: full argument reference, example calls, custom station lists, and standalone CLI tools.
 - **[1D Output Reference](1D-Output-Reference)** — every 1D output explained: control files, plots, time series file formats, skill metrics, maps, horizon-skill outputs, and the datum report.
