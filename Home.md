@@ -14,7 +14,7 @@ Welcome to the dev-Next-Gen-NOS-OFS-Skill-Assessment wiki! This fork of [Next-Ge
 - **[1D Output Reference](/wiki/07.-1D-Output-Reference)** — every 1D output explained: control files, plots, time series file formats, skill metrics, maps, horizon-skill outputs, and the datum report.
 - **[2D Skill Assessment](/wiki/08.-2D-Skill-Assessment)** — satellite SST vs. model fields: running the 2D pipeline and all of its outputs.
 - **[Great Lakes Ice Skill Assessment](/wiki/09.-Great-Lakes-Ice-Skill-Assessment)** — ice concentration and extent skill for the GLOFS models.
-- **[Graphical User Interfaces](/wiki/10.-Graphical-User-Interfaces)** — the GUI launcher and the five tool GUIs, including 1D Quick Run Mode.
+- **[Graphical User Interfaces](wiki/10.-Graphical-User-Interfaces-(GUI))** — the GUI launcher and the five tool GUIs, including 1D Quick Run Mode.
 - **[Troubleshooting](/wiki/11.-Troubleshooting)** — common errors and how to fix them.
 
 ## Development
