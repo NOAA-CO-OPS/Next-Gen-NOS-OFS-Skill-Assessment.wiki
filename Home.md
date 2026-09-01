@@ -1,4 +1,8 @@
-Welcome to the dev-Next-Gen-NOS-OFS-Skill-Assessment wiki! This fork of [Next-Gen-OFS-Skill-Assessment](https://github.com/NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment) is the hub of all code development for the packages. You can create branches of this fork and submit pull requests. We will test and merge the pull requests, and on a regular release schedule sync with the main branch at [Next-Gen-NOS-OFS-Skill-Assessment](https://github.com/NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment). This wiki is synced to the public repository's wiki on the same release schedule.
+Welcome to the documentation for the **NOS OFS Skill Assessment** package, a Python toolkit for assessing NOAA Operational Forecast System (OFS) model output against observations.
+
+All code development happens on the [development fork](https://github.com/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment). Create a branch there and open a pull request against it; pull requests are tested and merged on the fork, and the fork is merged into the [public repository](https://github.com/NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment) `main` branch on a regular release schedule.
+
+This wiki is maintained on the [dev fork's wiki](https://github.com/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment/wiki) and mirrored to the [public repository's wiki](https://github.com/NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment/wiki) on that same release schedule, so the two match between releases. Make wiki edits on the dev fork — see [Syncing the Wiki to the Public Repository](G.-Syncing-the-Wiki-to-the-Public-Repository).
 
 ## Setup / Installation
 
