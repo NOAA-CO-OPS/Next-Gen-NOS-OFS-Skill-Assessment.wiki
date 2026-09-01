@@ -46,7 +46,7 @@ The single source of truth for the package version is:
 
 ```python
 # src/ofs_skill/__init__.py
-__version__ = '1.4.0'
+__version__ = '1.7.1'
 ```
 
 `pyproject.toml` reads it from there rather than declaring its own:
@@ -62,12 +62,14 @@ So this one line is the only place to edit. Note the value is written **without*
 
 Bump it on the dev fork through a normal pull request, before the release merge, so the merged code carries the version it is released as.
 
-> ⚠️ **This has drifted.** As of the `v1.7.1-beta` release, `__version__` still read `1.4.0` — three feature releases behind. Nothing in the package surfaces the version (there is no `--version` flag and no code reads `__version__`), so the drift is invisible at runtime and only shows up in the metadata of a built distribution. Check it explicitly rather than trusting it:
->
-> ```bash
-> grep __version__ src/ofs_skill/__init__.py
-> gh release view --repo NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment --json tagName --jq .tagName
-> ```
+Nothing in the package surfaces this value — there is no `--version` flag and no code reads `__version__` — so a missed bump is invisible at runtime and shows up only in the metadata of a built distribution. Confirm it explicitly rather than assuming it is current:
+
+```bash
+grep __version__ src/ofs_skill/__init__.py
+gh release view --repo NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment --json tagName --jq .tagName
+```
+
+The package version carries no `v` and no `-beta`, so `__version__ = '1.7.1'` corresponds to tag `v1.7.1-beta`.
 
 ## Step 2: Draft the release notes
 
@@ -165,7 +167,7 @@ Then run the wiki verification from [Syncing the Wiki to the Public Repository](
 
   Or compare locally with two remotes in one clone, as in Step 3. Both give the true answer.
 
-- **The version bump is easy to forget and impossible to notice.** No code reads `__version__` and there is no `--version` flag, so a stale version breaks nothing visibly — it only surfaces in the metadata of a built distribution. It has already drifted three releases behind. Make the bump a checklist item, not something you expect to catch later.
+- **The version bump is easy to forget and impossible to notice.** No code reads `__version__` and there is no `--version` flag, so a stale version breaks nothing visibly — it only surfaces in the metadata of a built distribution, where nobody is looking. Nothing will remind you: make the bump a checklist item rather than something you expect to catch later.
 
 - **Do not squash the release merge.** Squashing the dev-to-public PR collapses the whole release into a single commit on the public side, discarding the per-PR history and making future dev-vs-public comparisons unreadable.
 
