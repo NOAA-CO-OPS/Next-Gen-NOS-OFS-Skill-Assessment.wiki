@@ -1,4 +1,4 @@
-This page is the practical companion to [Contributing Code: Pull Request Template](B.-Contributing-Code:-Pull-Request-Template). That page covers what to write when you *open* a PR; this one covers how to get someone else's PR onto your machine, run it, and leave a review.
+This page is the practical companion to [Contributing Code: Pull Request Template](B.-Contributing-Code%3A-Pull-Request-Template). That page covers what to write when you *open* a PR; this one covers how to get someone else's PR onto your machine, run it, and leave a review.
 
 If you are new to the repo, read [Setup and Installation](01.-Setup-and-Installation) first — everything below assumes you already have the `ofs_dps` environment.
 
@@ -189,7 +189,7 @@ gh pr review 293 --request-changes --body "..."
 
 For inline comments on specific lines, the web UI is easier.
 
-Per the reviewer checklist on [the PR template page](B.-Contributing-Code:-Pull-Request-Template), **include the commands you actually ran** in your review. That is what makes a review reproducible later, and it is the part most often skipped. Something like:
+Per the reviewer checklist on [the PR template page](B.-Contributing-Code%3A-Pull-Request-Template), **include the commands you actually ran** in your review. That is what makes a review reproducible later, and it is the part most often skipped. Something like:
 
 > Ran `python -m pytest tests/ -q` (1314 passed) and a 1-day cbofs nowcast with `-t stations`; water level plots match main. pylint on the changed file is 8.79 vs 8.60 on main.
 

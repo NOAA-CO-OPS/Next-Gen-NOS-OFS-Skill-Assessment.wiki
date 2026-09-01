@@ -20,7 +20,7 @@ Welcome to the dev-Next-Gen-NOS-OFS-Skill-Assessment wiki! This fork of [Next-Ge
 ## Development
 
 - [Code Development Tips](A.-Code-Development-Tips)
-- [Contributing Code: Pull Request Template](B.-Contributing-Code:-Pull-Request-Template)
+- [Contributing Code: Pull Request Template](B.-Contributing-Code%3A-Pull-Request-Template)
 - [Reviewing and Testing Pull Requests](F.-Reviewing-and-Testing-Pull-Requests)
 - [Parallelization and Performance Optimization Guide](C.-Parallelization-and-Performance-Optimization-Guide)
 
