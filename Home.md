@@ -27,6 +27,7 @@ This wiki is maintained on the [dev fork's wiki](https://github.com/NOAA-CO-OPS/
 - [Contributing Code: Pull Request Template](B.-Contributing-Code%3A-Pull-Request-Template)
 - [Reviewing and Testing Pull Requests](F.-Reviewing-and-Testing-Pull-Requests)
 - [Parallelization and Performance Optimization Guide](C.-Parallelization-and-Performance-Optimization-Guide)
+- [Publishing a Release](H.-Publishing-a-Release)
 - [Syncing the Wiki to the Public Repository](G.-Syncing-the-Wiki-to-the-Public-Repository)
 
 ## Data Processing and Analysis
