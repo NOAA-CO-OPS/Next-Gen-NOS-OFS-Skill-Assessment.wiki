@@ -1,6 +1,8 @@
-This wiki — the dev fork's wiki — is the **source of truth** for all project documentation. The public repository's wiki is a mirror of it, republished by hand on the release schedule. This page covers how to perform that sync and how to verify it afterwards.
+The **dev fork's wiki** is the source of truth for all project documentation. The **public repository's wiki** is a mirror of it, republished by hand on the release schedule. This page covers how to perform that sync and how to verify it afterwards.
 
-You only need this page if you are publishing a release. Day-to-day wiki editing happens here on the dev wiki and needs nothing special.
+You only need this page if you are publishing a release. Day-to-day wiki editing happens on the dev wiki and needs nothing special.
+
+> **Note:** because the public wiki is a copy of the dev wiki, this page appears on both. It always describes the same one-way operation — dev is the source, public is the target — regardless of which wiki you are reading it on. The procedure is always run against a clone of the dev wiki.
 
 If you are new to the repo, read [Setup and Installation](01.-Setup-and-Installation) first.
 
@@ -22,12 +24,12 @@ A GitHub wiki is its own git repository, separate from the code repo it hangs of
 
 | Wiki | Git remote | Role |
 |---|---|---|
-| **Dev** (this one) | `NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment.wiki.git` | **Source of truth.** All wiki editing happens here. |
+| **Dev** | `NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment.wiki.git` | **Source of truth.** All wiki editing happens on the dev wiki. |
 | **Public** | `NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment.wiki.git` | Read-only mirror, overwritten by a manual push. |
 
-The sync is a **total overwrite**: the public wiki is made to match this one exactly. Anything that exists only on the public wiki — edits made there directly, old page names, extra files — is discarded.
+The sync is a **total overwrite**: the public wiki is made to match the dev wiki exactly. Anything that exists only on the public wiki — edits made there directly, old page names, extra files — is discarded.
 
-**Do not edit the public wiki.** Changes belong here on dev. If someone does edit it directly, port the change over before the next sync or it will be lost.
+**Do not edit the public wiki.** Changes belong on the dev wiki. If someone does edit it directly, port the change over before the next sync or it will be lost.
 
 ## When to sync
 
@@ -65,7 +67,7 @@ Pushes go over the `github-noaa` SSH host alias. If you use a different alias fo
 
 This is the standard method. The public wiki becomes byte-for-byte identical to dev, history included.
 
-**1. Bring the dev clone current.** People edit this wiki through the web UI, which lands as `Updated <page> (markdown)` commits — so always pull first, or the sync will publish a stale snapshot and silently revert their edits.
+**1. Bring the dev clone current.** People edit the dev wiki through the web UI, which lands as `Updated <page> (markdown)` commits — so always pull first, or the sync will publish a stale snapshot and silently revert their edits.
 
 ```bash
 git pull origin master
@@ -84,7 +86,7 @@ git diff --stat public/master origin/master
 git push public origin/master:master --force
 ```
 
-That is the whole sync. No commit is made on the public side — its history becomes this wiki's history.
+That is the whole sync. No commit is made on the public side — its history becomes the dev wiki's history.
 
 ## Alternative: content mirror
 
@@ -138,7 +140,7 @@ Every href listed should match a page that returned `200` in step 1.
 
 ## Gotchas
 
-- **Page renames do not redirect.** Renaming a page breaks every inbound link to the old name — in other wiki pages, in the README, and in anyone's bookmarks. When you rename a page here, sweep the in-page cross-links and Home in the same session. The public wiki inherits the rename only at the next sync, so the two can disagree in the meantime.
+- **Page renames do not redirect.** Renaming a page breaks every inbound link to the old name — in other wiki pages, in the README, and in anyone's bookmarks. When a page is renamed on the dev wiki, sweep the in-page cross-links and Home in the same session. The public wiki inherits the rename only at the next sync, so the two can disagree in the meantime.
 
 - **Link forms that work, and ones that quietly break:**
   - Between wiki pages, use the **plain page name**: `[Text](01.-Setup-and-Installation)`. Both `/wiki/X` and `wiki/X` resolve *outside* the wiki and 404.
@@ -154,6 +156,6 @@ Every href listed should match a page that returned `200` in step 1.
 
 - **The overwrite is intentional and total.** The first mirror push also discarded the public wiki's own pre-2026 sync-commit history. That is the desired behavior — the public wiki should never carry state of its own.
 
-- **This wiki moves while you work.** Web-UI edits land as their own commits, so `git pull` immediately before the push, not at the start of your session.
+- **The dev wiki moves while you work.** Web-UI edits land as their own commits, so `git pull` immediately before the push, not at the start of your session.
 
 - **Identity.** Wiki clones do not inherit a global git identity in this environment, which is why the setup step configures one explicitly. Check with `git config user.name` before your first commit if you are unsure.
