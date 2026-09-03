@@ -18,9 +18,9 @@ This wiki is maintained on the [dev fork's wiki](https://github.com/NOAA-CO-OPS/
 - **[1D Output Reference](07.-1D-Output-Reference)** — every 1D output explained: control files, plots, time series file formats, skill metrics, maps, horizon-skill outputs, and the datum report.
 - **[2D Skill Assessment](08.-2D-Skill-Assessment)** — satellite SST vs. model fields: running the 2D pipeline and all of its outputs.
 - **[Great Lakes Ice Skill Assessment](09.-Great-Lakes-Ice-Skill-Assessment)** — ice concentration and extent skill for the GLOFS models.
-- **[HF Radar Surface Currents](12.-HF-Radar-Surface-Currents)** — retrieving gridded HF radar surface current observations for an OFS domain and the products they produce.
 - **[Graphical User Interfaces](10.-Graphical-User-Interfaces-%28GUI%29)** — the GUI launcher and the five tool GUIs, including 1D Quick Run Mode.
 - **[Troubleshooting](11.-Troubleshooting)** — common errors and how to fix them.
+- **[HF Radar Surface Currents](12.-HF-Radar-Surface-Currents)** — retrieving gridded HF radar surface current observations for an OFS domain and the products they produce.
 
 ## Development
 
