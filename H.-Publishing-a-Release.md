@@ -1,4 +1,4 @@
-Releases are published from the **dev fork** to the **public repository** on a regular schedule. A release is not a single action — it is a version bump, a code merge across two repositories, a tagged GitHub release, and a wiki republish, in that order.
+Releases are published from the **dev fork** to the **public repository** on a regular schedule. A release is not a single action — it is a version bump, preparing the release notes, a code merge across two repositories, a tagged GitHub release (included posting the prepared release notes), and a wiki republish, in that order.
 
 This page covers the whole sequence. For the wiki step specifically, see [Syncing the Wiki to the Public Repository](G.-Syncing-the-Wiki-to-the-Public-Repository).
 
@@ -23,9 +23,9 @@ This page covers the whole sequence. For the wiki step specifically, see [Syncin
 | # | Artifact | Where it lands |
 |---|---|---|
 | 1 | Version bump in `src/ofs_skill/__init__.py` | dev fork, merged like any other change |
-| 2 | Release notes | the GitHub release body on the public repository |
+| 2 | Prepare release notes | see Step 4 |
 | 3 | Code merge, dev `main` → public `main` | a pull request on the public repository |
-| 4 | Git tag + GitHub release | the public repository |
+| 4 | Git tag + GitHub release | the public repository (release notes: GitHub release body (right column of code page) on public repo |
 | 5 | Wiki republish | the public repository's wiki |
 
 Only the public repository carries tags and releases. The dev fork has none, by design — it is the working repository, and its history is what gets published rather than what gets tagged.
@@ -58,7 +58,7 @@ dynamic = ["version"]
 version = {attr = "ofs_skill.__version__"}
 ```
 
-So this one line is the only place to edit. Note the value is written **without** the leading `v` and **without** the `-beta` suffix — those belong to the git tag, not the package version.
+So this one line is the only place to edit. Edit it on the dev repo. Note the value is written **without** the leading `v` and **without** the `-beta` suffix — those belong to the git tag, not the package version.
 
 Bump it on the dev fork through a normal pull request, before the release merge, so the merged code carries the version it is released as.
 
@@ -73,7 +73,7 @@ The package version carries no `v` and no `-beta`, so `__version__ = '1.7.1'` co
 
 ## Step 2: Draft the release notes
 
-Release notes are written by hand into the GitHub release body. Start from the set of pull requests merged to the dev fork since the previous release:
+Release notes are written by hand into the GitHub release body, during Step 4. If they were prepared by someone else just use that set; if not, then to prepare them (this Step), start from the set of pull requests merged to the dev fork since the previous release:
 
 ```bash
 gh pr list --repo NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment \
@@ -95,7 +95,9 @@ The dev repository is a genuine GitHub fork of the public one, so the merge is a
 Before opening it, confirm what is actually being released. **Do not use a GitHub compare URL for this** — see the Gotchas, it silently reports zero. The reliable check is local:
 
 ```bash
-# From a clone of the dev fork, one time:
+# in a new folder create a clean clone of the dev fork:
+git clone https://github.com/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment
+
 git remote add public https://github.com/NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment.git
 
 git fetch public main
@@ -105,13 +107,19 @@ git rev-list --count public/main..origin/main     # how many commits are being r
 git log --oneline public/main..origin/main        # exactly which ones
 ```
 
-Then open the pull request on the **public** repository, selecting the dev fork as the head repository from the branch dropdown. Title it after the release, e.g. `Merge dev fork to public repository for v1.8`.
+Then open the pull request on the **public** repository. Use the "compare across forks" button, so you can see the dev fork. Selecting the dev fork as the head repository from the dropdown. So it is from public rep's main on left and dev repo's main on right. Title it after the release, e.g. `Merge dev fork to public repository for v1.8`.
 
-This PR is large by nature — the `v1.6` merge carried 146 commits across 85 files — so it is a formality rather than a line-by-line review; every commit in it was already reviewed on the dev fork. Merge it with a merge commit, not a squash: squashing would collapse the entire release history into one commit on the public side and make future comparisons meaningless.
+This PR is large by nature — the `v1.6` merge carried 146 commits across 85 files — so it is a formality rather than a line-by-line review; every commit in it was already reviewed on the dev fork. 
+
+Merge it with a merge commit, not a squash: squashing would collapse the entire release history into one commit on the public side and make future comparisons meaningless.
 
 ## Step 4: Tag and publish the release
 
+First make sure you have permission to create a new release. If not, request it.
+
 Tag and release on the **public** repository, targeting `main` after the merge from Step 3 has landed:
+
+If you put the release notes from Step 2 in to a file release_notes.md, this will work:
 
 ```bash
 gh release create v1.8.0-beta \
@@ -121,7 +129,9 @@ gh release create v1.8.0-beta \
   --notes-file release_notes.md
 ```
 
-Check the result renders correctly — GitHub's release body is markdown, and a mis-nested list or an unclosed code fence is easy to miss in a plain editor.
+Otherwise go to https://github.com/NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment/releases/new and use the pulldown menus to set the target, tag, and title to values in the above bash command, then cut-paste the release notes in to that section. 
+
+Check the release notes markdown renders correctly — GitHub's release body is markdown, and a mis-nested list or an unclosed code fence is easy to miss in a plain editor.
 
 ## Step 5: Sync the wiki
 
