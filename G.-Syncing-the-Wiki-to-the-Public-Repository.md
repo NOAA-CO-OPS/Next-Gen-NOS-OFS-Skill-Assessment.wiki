@@ -46,7 +46,7 @@ Only a clone of this dev wiki is needed for the standard method. Note the `.wiki
 git clone https://github.com/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment.wiki.git devwiki
 # move into wiki dir
 cd devwiki
-# adjust settings to handle “:” characters in filenames
+# (Optional) if the 'devwiki' folder is empty, adjust settings to handle “:” characters in filenames and reset. Wiki .md files will then be visible.
 git config core.protectNTFS false
 git reset --hard origin/master
 ```
@@ -64,8 +64,6 @@ Add the public wiki as a second remote of the same clone. This is what makes the
 # add public remote
 git remote add public https://github.com/NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment.wiki.git
 ```
-
-Pushes go over the `github-noaa` SSH host alias. If you use a different alias for NOAA repos, substitute it throughout.
 
 ## Sync procedure (mirror push)
 
