@@ -42,9 +42,13 @@ The timing matters because the README uses repo-relative wiki links of the form 
 Only a clone of this dev wiki is needed for the standard method. Note the `.wiki.git` suffix — cloning the code repo will not get you the wiki.
 
 ```bash
-git clone git@github-noaa:NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment.wiki.git \
-  /path/to/devwiki
-cd /path/to/devwiki
+# clone the wiki
+git clone https://github.com/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment.wiki.git devwiki
+# move into wiki dir
+cd devwiki
+# adjust settings to handle “:” characters in filenames
+git config core.protectNTFS false
+git reset --hard origin/master
 ```
 
 Wiki clones do **not** inherit a global git identity in most setups, so set one explicitly or your commits will be attributed to whatever git falls back to:
@@ -57,8 +61,8 @@ git config user.email "your.name@noaa.gov"
 Add the public wiki as a second remote of the same clone. This is what makes the one-command mirror push possible:
 
 ```bash
-git remote add public \
-  git@github-noaa:NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment.wiki.git
+# add public remote
+git remote add public https://github.com/NOAA-CO-OPS/Next-Gen-NOS-OFS-Skill-Assessment.wiki.git
 ```
 
 Pushes go over the `github-noaa` SSH host alias. If you use a different alias for NOAA repos, substitute it throughout.
