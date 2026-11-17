@@ -152,7 +152,9 @@ gh api repos/$PUB/commits/main --jq .sha
 gh api repos/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment/commits/main --jq .sha
 ```
 
-The two SHAs will not be identical — the public side has an extra merge commit — but the public `main` tree should contain the dev fork's work. Confirm with a SHA-to-SHA compare (see Gotchas for why the branch-name form does not work).
+The two SHAs will not be identical — the public side has an extra merge commit — but the public `main` tree should contain the dev fork's work. Confirm with a SHA-to-SHA compare (see Gotchas for why the branch-name form does not work), for example:
+
+`gh api repos/NOAA-CO-OPS/dev-Next-Gen-NOS-OFS-Skill-Assessment/compare/${PUB%%/*}:<SHA1>...<SHA2>   -H "Accept: application/vnd.github.v3.diff"`
 
 Then run the wiki verification from [Syncing the Wiki to the Public Repository](G.-Syncing-the-Wiki-to-the-Public-Repository), and spot-check that a README wiki link resolves on the public side.
 
